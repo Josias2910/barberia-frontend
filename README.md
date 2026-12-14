@@ -13,59 +13,100 @@ Blanco y Negro. Separar los repositorios no exige reescribir las APIs.
 - Se extrajeron únicamente los 39 archivos versionados de `frontend/` a esta
   raíz, sin copiar el historial Git ni archivos del backend.
 
-## Requisitos
+## Requisitos comunes
 
-| Componente | Requisito |
-| --- | --- |
-| Node.js | 20.19 o superior (lo exige Vite 8.3.8) |
-| npm | el que acompaña a Node |
-| Backend | FastAPI + PostgreSQL escuchando en `127.0.0.1:8000` |
-| Puertos libres | `5173` (frontend) y `8000` (backend), fijos por configuración |
+Hay dos escenarios: correr **solo el frontend**, o correr el **sistema completo**
+(con el backend FastAPI + PostgreSQL).
 
-Entornos comprobados:
+| Qué | Para qué | ¿Obligatorio? | Cómo comprobarlo |
+| --- | --- | --- | --- |
+| Git | clonar y versionar el repo | solo si clonás | `git --version` |
+| Node.js 20.19+ | Vite, React, TypeScript y los tests; incluye `npm` | **sí** | `node -v` |
+| npm | instalar dependencias (`npm ci`) | **sí**, viene con Node | `npm -v` |
+| Python 3.11+ | backend FastAPI | solo si levantás el backend | `python3 --version` (Linux) / `python --version` (Windows) |
+| PostgreSQL | base de datos del backend | solo si levantás el backend | `psql --version` |
 
+**No hay que descargar** React, React DOM, Vite, TypeScript, Vitest ni Testing
+Library: los instala `npm ci` desde `package-lock.json`. Tampoco hace falta
+Docker, un servidor web aparte (el servidor de desarrollo es Vite) ni Python para
+trabajar solo con el frontend.
+
+Los puertos son fijos por configuración: `5173` para el frontend y `8000` para el
+backend. Tienen que estar libres; Vite no busca otro puerto si `5173` está
+ocupado.
+
+Entornos ya probados:
+
+- **Linux (Debian 13)**: Node 22.23.4 y npm 10.9.9.
 - **Windows**: Node 24.15.0 y npm 12.0.2.
-- **Linux**: Node 22.23.4 y npm 10.9.9 (verificado el 8 de diciembre de 2026).
 
-Las versiones exactas de las dependencias están en `package.json` y
-`package-lock.json`; no es necesario actualizarlas para esta separación.
+---
 
-Los comandos son los mismos en ambos sistemas salvo dos detalles: en Windows se
-usa `npm.cmd` (para no chocar con el alias de PowerShell) y las rutas de los
-ejemplos cambian. En Linux/macOS alcanza con `npm`.
+## Linux
 
-## Instalación (una sola vez)
+Todos los comandos de esta sección son para Linux (bash/zsh). Para Windows, ver
+la sección [Windows](#windows).
 
-Instalá desde la carpeta del frontend. La caché local evita depender de permisos
-sobre la caché global de npm.
+### 1. Instalar herramientas
 
-**Windows (PowerShell)**
-
-```powershell
-npm.cmd ci --cache .cache/npm
-```
-
-**Linux / macOS (bash, zsh)**
+**Debian 13 / Ubuntu 24.04**
 
 ```bash
+sudo apt update
+sudo apt install -y git curl nodejs npm
+# Solo si vas a levantar el backend:
+sudo apt install -y python3 python3-venv postgresql
+```
+
+En Debian 13 el paquete `nodejs` ya es 20.19.2. Si tu distro trae una versión
+menor a 20.19, instalá una más nueva:
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+```
+
+**Fedora**
+
+```bash
+sudo dnf install -y git nodejs npm
+# Solo si vas a levantar el backend:
+sudo dnf install -y python3 postgresql-server
+```
+
+**Arch Linux**
+
+```bash
+sudo pacman -S --needed git nodejs npm
+# Solo si vas a levantar el backend:
+sudo pacman -S --needed python postgresql
+```
+
+Verificá las herramientas:
+
+```bash
+node -v        # debe ser 20.19.0 o superior
+npm -v
+git --version
+```
+
+### 2. Instalar el proyecto
+
+Desde la carpeta del frontend. Si ya existe `node_modules/` podés saltear el
+`npm ci`; si borraste o actualizaste dependencias, repetilo.
+
+```bash
+cd /media/ariel/1TB/Proyectos/react-sysBarberia25deJunio/barberia-frontend
 npm ci --cache .cache/npm
 ```
 
-Si no existe `.env.local`, copiá `.env.example` a `.env.local`.
-
-**Windows (PowerShell)**
-
-```powershell
-Copy-Item .env.example .env.local
-```
-
-**Linux / macOS**
+Si no existe `.env.local`, copiá `.env.example`:
 
 ```bash
 cp -n .env.example .env.local
 ```
 
-Su contenido es:
+Contenido de `.env.local`:
 
 ```dotenv
 VITE_API_URL=/api
@@ -75,16 +116,182 @@ API_PROXY_TARGET=http://127.0.0.1:8000
 `.env.local` está ignorado por Git. Nunca pongas secretos del backend ni
 credenciales en variables `VITE_*` o archivos versionados.
 
-## Iniciar el proyecto (dos terminales)
+### 3. Preparar el backend (solo si no lo tenés levantado)
 
-Hacen falta dos procesos: el backend en `8000` y Vite en `5173`. Cada uno en su
-propia terminal. No ejecutes migraciones ni seeds para levantar el frontend:
-usá una base y un backend ya existentes. Si el puerto `8000` ya está ocupado,
-probablemente el backend esté corriendo y no haga falta un segundo.
+El backend es otro repositorio. Si nunca lo corriste:
 
-### Windows (PowerShell)
+```bash
+cd /media/ariel/1TB/Proyectos/python-SysReservaBarberia25deJunio
+python3 -m venv .venv
+./.venv/bin/python -m pip install -r requirements.txt
+```
 
-Terminal 1, backend:
+Además necesita PostgreSQL iniciado, un archivo `.env` con `URL_BASE_DATOS`
+(ver `.env.example` del backend) y el esquema migrado:
+
+```bash
+cd /media/ariel/1TB/Proyectos/python-SysReservaBarberia25deJunio
+./.venv/bin/python -m alembic upgrade head
+```
+
+El detalle de la base y el seed está en el README del backend.
+
+### 4. Iniciar
+
+Si el backend ya está corriendo, o solo querés ver la interfaz sin datos reales,
+alcanza con la Terminal 2. Si el puerto `8000` ya está ocupado probablemente el
+backend esté corriendo y no haga falta un segundo.
+
+Terminal 1 — backend:
+
+```bash
+cd /media/ariel/1TB/Proyectos/python-SysReservaBarberia25deJunio
+PYTHONDONTWRITEBYTECODE=1 ./.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+Terminal 2 — frontend:
+
+```bash
+cd /media/ariel/1TB/Proyectos/react-sysBarberia25deJunio/barberia-frontend
+npm run dev
+```
+
+Abrí **http://127.0.0.1:5173** en el navegador.
+
+### 5. Detener
+
+`Ctrl+C` en cada terminal. Si un proceso quedó colgado o en segundo plano, buscá
+quién ocupa el puerto y cerralo:
+
+```bash
+ss -ltnp | grep -E ':(5173|8000)\b'
+kill <PID>
+```
+
+### 6. Verificar
+
+Pruebas, tipos y build (no necesitan los servidores levantados):
+
+```bash
+cd /media/ariel/1TB/Proyectos/react-sysBarberia25deJunio/barberia-frontend
+npm test
+npm run typecheck
+npm run build
+```
+
+Comprobaciones HTTP de lectura con ambos servidores iniciados:
+
+```bash
+curl -s http://127.0.0.1:5173/api/salud
+curl -s http://127.0.0.1:5173/api/publico/servicios
+fecha=$(TZ=America/Argentina/Cordoba date +%F)
+curl -s "http://127.0.0.1:5173/api/publico/disponibilidad?fecha=$fecha"
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5173/api/salud
+```
+
+Las respuestas deben venir del backend, nunca ser el HTML de Vite. `/api/salud`
+debe devolver `{"estado":"ok"}` con `200`; `/api/auth/me` responde `401` JSON sin
+sesión. Para servir el build en el puerto 4173:
+
+```bash
+npm run preview
+```
+
+### Comandos frecuentes (Linux)
+
+```bash
+npm ci --cache .cache/npm    # instalar dependencias
+npm run dev                  # servidor de desarrollo en 5173
+npm test                     # pruebas
+npm run typecheck            # verificar tipos
+npm run build                # compilar a dist/
+npm run preview              # servir dist/ en 4173
+```
+
+---
+
+## Windows
+
+Todos los comandos de esta sección son para Windows con PowerShell. En Windows
+se usa `npm.cmd` para no chocar con el alias de PowerShell. Para Linux, ver la
+sección [Linux](#linux).
+
+### 1. Instalar herramientas
+
+`winget` viene incluido en Windows 10/11. Si algún ID no existe en tu versión,
+buscá el paquete con `winget search <nombre>` o usá el instalador oficial del
+sitio.
+
+```powershell
+winget install --id Git.Git -e
+winget install --id OpenJS.NodeJS.LTS -e
+# Solo si vas a levantar el backend:
+winget install --id Python.Python.3.13 -e
+winget search PostgreSQL          # elegí el paquete de tu versión
+```
+
+Cerrá y volvé a abrir la terminal después de instalar, para que tome el `PATH`.
+Verificá las herramientas:
+
+```powershell
+node -v        # debe ser 20.19.0 o superior
+npm.cmd -v
+git --version
+```
+
+### 2. Instalar el proyecto
+
+Desde la carpeta del frontend. Si ya existe `node_modules/` podés saltear el
+`npm.cmd ci`; si borraste o actualizaste dependencias, repetilo.
+
+```powershell
+Set-Location 'C:\Users\Josias\Desktop\Proyecto-Front'
+npm.cmd ci --cache .cache/npm
+```
+
+Si no existe `.env.local`, copiá `.env.example`:
+
+```powershell
+if (-not (Test-Path .env.local)) { Copy-Item .env.example .env.local }
+```
+
+Contenido de `.env.local`:
+
+```dotenv
+VITE_API_URL=/api
+API_PROXY_TARGET=http://127.0.0.1:8000
+```
+
+`.env.local` está ignorado por Git. Nunca pongas secretos del backend ni
+credenciales en variables `VITE_*` o archivos versionados.
+
+### 3. Preparar el backend (solo si no lo tenés levantado)
+
+El backend es otro repositorio. Si nunca lo corriste:
+
+```powershell
+Set-Location 'C:\Users\Josias\Desktop\proytecot\python-SysReservaBarberia'
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Además necesita PostgreSQL iniciado, un archivo `.env` con `URL_BASE_DATOS`
+(ver `.env.example` del backend) y el esquema migrado:
+
+```powershell
+Set-Location 'C:\Users\Josias\Desktop\proytecot\python-SysReservaBarberia'
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+El detalle de la base y el seed está en el README del backend.
+
+### 4. Iniciar
+
+Si el backend ya está corriendo, o solo querés ver la interfaz sin datos reales,
+alcanza con la Terminal 2. Si el puerto `8000` ya está ocupado probablemente el
+backend esté corriendo y no haga falta un segundo.
+
+Terminal 1 — backend:
 
 ```powershell
 Set-Location 'C:\Users\Josias\Desktop\proytecot\python-SysReservaBarberia'
@@ -92,47 +299,19 @@ $env:PYTHONDONTWRITEBYTECODE = '1'
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
-Terminal 2, frontend:
+Terminal 2 — frontend:
 
 ```powershell
 Set-Location 'C:\Users\Josias\Desktop\Proyecto-Front'
 npm.cmd run dev
 ```
 
-### Linux / macOS (bash, zsh)
+Abrí **http://127.0.0.1:5173** en el navegador.
 
-Terminal 1, backend:
+### 5. Detener
 
-```bash
-cd /media/ariel/1TB/Proyectos/python-SysReservaBarberia25deJunio
-PYTHONDONTWRITEBYTECODE=1 ./.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
-```
-
-Terminal 2, frontend:
-
-```bash
-cd /media/ariel/1TB/Proyectos/react-sysBarberia25deJunio/barberia-frontend
-npm run dev
-```
-
-Abrí **http://127.0.0.1:5173**. El navegador pide `/api/...`; Vite lo envía a
-`http://127.0.0.1:8000` eliminando únicamente `/api`. Los puertos son fijos
-(`strictPort: true`): si `5173` u `8000` están ocupados, el proceso no arranca
-en otro puerto, falla. Identificá al proceso que los ocupa antes de abrir una
-instancia nueva. Las rutas de los ejemplos son las de este equipo; la aplicación
-funciona desde cualquier carpeta mientras `.env.local` apunte al backend.
-
-El backend necesita PostgreSQL disponible en la conexión configurada, el esquema
-de reservas públicas (`0003_clientes_reserva_publica`) y las rutas `/publico/*`
-y `/auth/me`. El envío de códigos reales requiere SMTP correctamente configurado
-en el backend. Que SMTP acepte un mensaje no garantiza su recepción.
-
-### Detener
-
-`Ctrl+C` en cada terminal. Si un proceso quedó colgado o en segundo plano, cerrá
-el que ocupa el puerto:
-
-**Windows (PowerShell)**
+`Ctrl+C` en cada terminal. Si un proceso quedó colgado o en segundo plano, buscá
+quién ocupa el puerto y cerralo:
 
 ```powershell
 Get-NetTCPConnection -LocalPort 5173 -ErrorAction SilentlyContinue |
@@ -140,48 +319,18 @@ Get-NetTCPConnection -LocalPort 5173 -ErrorAction SilentlyContinue |
 Stop-Process -Id (Get-NetTCPConnection -LocalPort 5173).OwningProcess
 ```
 
-**Linux / macOS**
+### 6. Verificar
 
-```bash
-ss -ltnp | grep -E ':(5173|8000)\b'
-kill <PID>
-```
-
-## Comandos disponibles
-
-| Objetivo | Windows (PowerShell) | Linux / macOS |
-| --- | --- | --- |
-| Instalar dependencias | `npm.cmd ci --cache .cache/npm` | `npm ci --cache .cache/npm` |
-| Servidor de desarrollo | `npm.cmd run dev` | `npm run dev` |
-| Pruebas | `npm.cmd test` | `npm test` |
-| Verificar tipos | `npm.cmd run typecheck` | `npm run typecheck` |
-| Compilar a `dist/` | `npm.cmd run build` | `npm run build` |
-| Servir el build (4173) | `npm.cmd run preview` | `npm run preview` |
-
-## Verificar
-
-Con el proyecto instalado. Las pruebas no necesitan los servidores levantados.
-
-**Windows (PowerShell)**
+Pruebas, tipos y build (no necesitan los servidores levantados):
 
 ```powershell
+Set-Location 'C:\Users\Josias\Desktop\Proyecto-Front'
 npm.cmd test
 npm.cmd run typecheck
 npm.cmd run build
 ```
 
-**Linux / macOS**
-
-```bash
-npm test
-npm run typecheck
-npm run build
-```
-
-Comprobaciones HTTP de lectura con ambos servidores iniciados. Las respuestas
-deben provenir del backend, nunca ser el HTML de Vite.
-
-**Windows (PowerShell)**
+Comprobaciones HTTP de lectura con ambos servidores iniciados:
 
 ```powershell
 Invoke-RestMethod 'http://127.0.0.1:5173/api/salud'
@@ -190,28 +339,49 @@ $fecha = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTimeOffset]::UtcNow,
 Invoke-RestMethod "http://127.0.0.1:5173/api/publico/disponibilidad?fecha=$fecha"
 ```
 
-**Linux / macOS**
+Las respuestas deben venir del backend, nunca ser el HTML de Vite. `/api/salud`
+debe devolver `{"estado":"ok"}` con `200`; `/api/auth/me` responde `401` JSON sin
+sesión. Para servir el build en el puerto 4173:
 
-```bash
-curl -s http://127.0.0.1:5173/api/salud
-curl -s http://127.0.0.1:5173/api/publico/servicios
-fecha=$(TZ=America/Argentina/Cordoba date +%F)
-curl -s "http://127.0.0.1:5173/api/publico/disponibilidad?fecha=$fecha"
+```powershell
+npm.cmd run preview
 ```
 
-Para ver solo el código de estado:
+### Comandos frecuentes (Windows)
 
-```bash
-curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5173/api/salud
+```powershell
+npm.cmd ci --cache .cache/npm    # instalar dependencias
+npm.cmd run dev                  # servidor de desarrollo en 5173
+npm.cmd test                     # pruebas
+npm.cmd run typecheck            # verificar tipos
+npm.cmd run build                # compilar a dist/
+npm.cmd run preview              # servir dist/ en 4173
 ```
 
-`/api/salud` debe devolver `{"estado":"ok"}` con `200`. `/api/auth/me` responde
-`401` JSON sin sesión.
+---
 
-Los tests existentes usan `fetch` simulado: no prueban por sí solos login real,
-confirmación por correo ni gestión de turnos contra PostgreSQL. Las
-comprobaciones que modifican datos requieren un entorno de pruebas identificado
-y datos sintéticos; no enviar correos reales sin autorización.
+## Notas comunes
+
+- El navegador pide `/api/...`; Vite lo reenvía a `http://127.0.0.1:8000`
+  eliminando únicamente `/api`. En `vite.config.ts` el proxy usa
+  `API_PROXY_TARGET` o, si falta, `http://127.0.0.1:8000`.
+- Sin el backend levantado el frontend igual abre en `http://127.0.0.1:5173`,
+  pero las llamadas a `/api/...` fallan con `ECONNREFUSED`.
+- Los puertos `5173` y `8000` son fijos (`strictPort: true`): si están ocupados,
+  el proceso no arranca en otro puerto, falla. Identificá al proceso que los
+  ocupa antes de abrir una instancia nueva.
+- Las rutas de los ejemplos (`C:\Users\Josias\...`,
+  `/media/ariel/1TB/Proyectos/...`) son las de este equipo; la aplicación
+  funciona desde cualquier carpeta mientras `.env.local` apunte al backend.
+- El backend necesita PostgreSQL disponible en la conexión configurada, el
+  esquema de reservas públicas (`0003_clientes_reserva_publica`) y las rutas
+  `/publico/*` y `/auth/me`. El envío de códigos reales requiere SMTP
+  correctamente configurado en el backend; que SMTP acepte un mensaje no
+  garantiza su recepción.
+- Los tests existentes usan `fetch` simulado: no prueban por sí solos login
+  real, confirmación por correo ni gestión de turnos contra PostgreSQL. Las
+  comprobaciones que modifican datos requieren un entorno de pruebas identificado
+  y datos sintéticos; no enviar correos reales sin autorización.
 
 ## Resultado de esta separación (7 de diciembre de 2026)
 
@@ -266,11 +436,11 @@ ejecución sobre PostgreSQL en `127.0.0.1:8000`.
 
 ## Publicación y diferencias
 
-`npm run build` (`npm.cmd run build` en Windows) genera `dist/`. El proxy de
-desarrollo **no se publica** con esos archivos: el alojamiento estático necesita
-un proxy equivalente para `/api` o una URL de API con CORS correctamente
-configurado. `npm run preview` (`npm.cmd run preview` en Windows) es una
-comprobación local en el puerto 4173 y tiene su propio proxy de Vite.
+`npm run build` (con `npm.cmd` en Windows) genera `dist/`. El proxy de desarrollo
+**no se publica** con esos archivos: el alojamiento estático necesita un proxy
+equivalente para `/api` o una URL de API con CORS correctamente configurado.
+`npm run preview` (con `npm.cmd` en Windows) es una comprobación local en el
+puerto 4173 y tiene su propio proxy de Vite.
 
 Respecto del frontend de origen, solo se amplió `.gitignore` y se agregaron
 `AGENTS.md`, este `README.md` y `.env.local` (ignorado). Código, recursos, tests,
